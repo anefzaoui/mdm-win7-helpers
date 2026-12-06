@@ -10,9 +10,18 @@
     "commit": "46361d680c55a32833fdd853305d9292e7c8eb1f",
     "_comment": "Applied in this order, per its Notes.md for Python 3.14.10. Skipped on purpose: build-full-installer-8 (installer only), fix-launcher-2 (py.exe launcher, not shipped), fix-tcltk-2 (Tcl/Tk is not built).",
     "patches": [
-      { "name": "add-dll-8.patch", "sha256": "ea299bae05bd5a70a3966e92ffe2f01089f7d15f30537a4bbb74dac02e59116e" },
-      { "name": "restore-vista-handling-12.patch", "sha256": "e6f9584a782d8ef164783baae6bfb6a2dc0135d450499fcfbcc13b693b037d30" },
-      { "name": "fix-mimalloc.patch", "sha256": "b55dcfed1f4cb70be1e35b7b35a8bb4f76de2754a30f1d56386179a090056bce" }
+      {
+        "name": "add-dll-8.patch",
+        "sha256": "ea299bae05bd5a70a3966e92ffe2f01089f7d15f30537a4bbb74dac02e59116e"
+      },
+      {
+        "name": "restore-vista-handling-12.patch",
+        "sha256": "e6f9584a782d8ef164783baae6bfb6a2dc0135d450499fcfbcc13b693b037d30"
+      },
+      {
+        "name": "fix-mimalloc.patch",
+        "sha256": "b55dcfed1f4cb70be1e35b7b35a8bb4f76de2754a30f1d56386179a090056bce"
+      }
     ]
   },
   "api_ms_win_core_path": {
@@ -28,5 +37,21 @@
     "repo": "quickjs-ng/quickjs",
     "tag": "v0.18.0",
     "commit": "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
+  },
+  "curl_impersonate": {
+    "repo": "lexiforest/curl-impersonate",
+    "tag": "v2.3.1",
+    "commit": "98de20ee6b6ca6f755d59bc502f819079a3c94ac",
+    "_comment": "libcurl-impersonate (curl built with BoringSSL, nghttp2, ngtcp2/nghttp3, brotli, zstd, zlib, c-ares) from the project's own Windows release, the build curl_cffi's own wheels use. Its BoringSSL falls back to RtlGenRandom where Windows 7 has no ProcessPrng (the project's boringssl.patch). Must match the version curl_cffi's sdist asks for (scripts/build.py __version__).",
+    "libcurl": {
+      "x64": {
+        "asset": "libcurl-impersonate-v2.3.1.x86_64-win32.tar.gz",
+        "sha256": "22753b8eaeb2d69fa4272e0b8282106e6d411195e6515399a21767c26750a64c"
+      },
+      "x86": {
+        "asset": "libcurl-impersonate-v2.3.1.i686-win32.tar.gz",
+        "sha256": "edb1a43b9fb61c23f361eb953f6e6a512bed4967132e059abdc20f955178a72b"
+      }
+    }
   }
 }

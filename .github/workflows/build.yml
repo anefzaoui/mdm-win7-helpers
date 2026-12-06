@@ -1,22 +1,15 @@
 name: Build
 
-# Nightly: look up yt-dlp's latest stable and nightly releases; build the ones this repository
-# has no release for yet (Python and PyInstaller from source, for Windows 7, x64 and x86), smoke
-# them on the runner and publish a release per upstream version.
+# Nightly: look up yt-dlp's latest stable release; build it if this repository has no release for
+# it yet (Python and PyInstaller from source, for Windows 7, x64 and x86), check it against
+# Windows 7 SP1's DLLs, smoke it on the runner and publish a release. Stable only: Mister Download
+# Manager installs yt-dlp's stable releases, on every system.
 
 on:
   schedule:
     - cron: '23 3 * * *'
   workflow_dispatch:
     inputs:
-      channels:
-        description: Upstream channels to check
-        type: choice
-        options:
-          - stable,nightly
-          - stable
-          - nightly
-        default: stable,nightly
       force:
         description: Rebuild and replace releases that already exist
         type: boolean
@@ -47,9 +40,8 @@ jobs:
       - id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-          CHANNELS: ${{ inputs.channels || 'stable,nightly' }}
           FORCE: ${{ inputs.force && '--force' || '' }}
-        run: python3 scripts/resolve.py --channels "$CHANNELS" $FORCE
+        run: python3 scripts/resolve.py $FORCE
 
   python:
     name: Python for Windows 7 (${{ matrix.arch }})
@@ -156,6 +148,8 @@ jobs:
         run: |
           $name = if ('${{ matrix.arch }}' -eq 'x64') { 'qjs.exe' } else { 'qjs_x86.exe' }
           ./scripts/build-quickjs.ps1 -Arch ${{ matrix.arch }} -Source quickjs -Out "$env:RUNNER_TEMP\qjs\$name"
+      - name: Windows 7 import check
+        run: python scripts/win7_imports.py check --arch ${{ matrix.arch }} "$env:RUNNER_TEMP\qjs"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: qjs-${{ matrix.arch }}
@@ -220,6 +214,9 @@ jobs:
       - name: YouTube with QuickJS (informational; runners are often refused by YouTube)
         continue-on-error: true
         run: ./scripts/smoke-ytdlp.ps1 -Arch $env:ARCH -Dir "$env:RUNNER_TEMP\out" -Qjs "$env:RUNNER_TEMP\qjs" -Version $env:VERSION -YouTube
+      - name: A site that requires impersonation (informational; sites may refuse runners)
+        continue-on-error: true
+        run: ./scripts/smoke-ytdlp.ps1 -Arch $env:ARCH -Dir "$env:RUNNER_TEMP\out" -Qjs "$env:RUNNER_TEMP\qjs" -Version $env:VERSION -Impersonation
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ytdlp-${{ matrix.build.channel }}-${{ matrix.arch }}
@@ -246,7 +243,6 @@ jobs:
       COMMIT: ${{ matrix.build.commit }}
       ORIGIN: ${{ matrix.build.origin }}
       TAG: ${{ matrix.build.tag }}
-      PRERELEASE: ${{ matrix.build.prerelease }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -281,17 +277,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --yes --cleanup-tag
           fi
-          flags=(--latest)
-          if [ "$PRERELEASE" = "true" ]; then flags=(--prerelease --latest=false); fi
-          title="yt-dlp $VERSION for Windows 7 (unofficial)"
-          [ "$CHANNEL" = "nightly" ] && title="yt-dlp nightly $VERSION for Windows 7 (unofficial)"
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$title" \
-            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
-      - name: Keep the last 7 nightlies
-        if: matrix.build.channel == 'nightly'
-        run: |
-          gh release list --limit 200 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("yt-dlp-nightly-"))] | sort_by(.createdAt) | reverse | .[7:] | .[].tagName' |
-          while read -r old; do
-            gh release delete "$old" --yes --cleanup-tag
-          done
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest \
+            --title "yt-dlp $VERSION for Windows 7 (unofficial)" --notes-file "$RUNNER_TEMP/notes.md"

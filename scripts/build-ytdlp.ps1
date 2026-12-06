@@ -5,14 +5,17 @@
 #        -YtDlp <checkout> -Channel stable -Origin yt-dlp/yt-dlp -Version 2026.12.06 -Out <dir>
 #
 # Steps: pip (yt-dlp's hashed lock), PyInstaller's bootloader compiled here with MSVC (the
-# prebuilt ones from PyInstaller's git tree are deleted first), PyInstaller installed from that
-# tree, yt-dlp's default dependencies from its hashed lock, then yt-dlp's own bundle script.
+# prebuilt ones from PyInstaller's git tree are deleted first; patched to name the Windows 7
+# update Python needs when it is missing), PyInstaller installed from that tree, yt-dlp's
+# dependencies with curl_cffi from its hashed lock (curl_cffi built here against
+# curl-impersonate's own Windows build), then yt-dlp's own bundle script; last, a Windows 7
+# import check of everything the exe carries.
 param(
     [Parameter(Mandatory)] [ValidateSet('x64', 'x86')] [string] $Arch,
     [Parameter(Mandatory)] [string] $Python,
     [Parameter(Mandatory)] [string] $PyInstaller,
     [Parameter(Mandatory)] [string] $YtDlp,
-    [Parameter(Mandatory)] [ValidateSet('stable', 'nightly')] [string] $Channel,
+    [Parameter(Mandatory)] [ValidateSet('stable')] [string] $Channel,
     [Parameter(Mandatory)] [string] $Origin,
     [Parameter(Mandatory)] [ValidatePattern('^\d{4}\.\d{2}\.\d{2}(\.\d+)?$')] [string] $Version,
     [Parameter(Mandatory)] [string] $Out
@@ -42,6 +45,9 @@ Write-Host '::endgroup::'
 Write-Host "::group::PyInstaller bootloader from source ($Arch)"
 Get-ChildItem (Join-Path $pyi 'PyInstaller\bootloader') -Directory |
     Where-Object { $_.Name -ne 'images' } | Remove-Item -Recurse -Force
+# Without KB3063858 (or KB2533623), say which Windows update to install instead of failing to
+# load python3XX.dll with "The specified procedure could not be found".
+& $py -I (Join-Path $repoRoot 'scripts\patch_bootloader.py') $pyi
 $targetArch = if ($Arch -eq 'x64') { '64bit' } else { '32bit' }
 Push-Location (Join-Path $pyi 'bootloader')
 try {
@@ -57,8 +63,18 @@ foreach ($exe in 'run.exe', 'runw.exe') {
 & $py -m PyInstaller --version
 Write-Host '::endgroup::'
 
-Write-Host '::group::yt-dlp default dependencies (hashed)'
-& $py -m pip install --disable-pip-version-check --require-hashes -r (Join-Path $reqs 'default.txt')
+Write-Host '::group::yt-dlp dependencies, with curl_cffi for browser impersonation (hashed)'
+# yt-dlp's curl-cffi lock is its default dependencies plus curl_cffi, cffi and pycparser: what
+# its official Windows builds carry. All of it from the lock as it is, except curl_cffi itself,
+# which scripts/build_curl_cffi.py builds from its sdist (hash from the same lock) against
+# curl-impersonate's own Windows build (pinned): there is no 32-bit Windows wheel.
+$lock = Join-Path $reqs 'curl-cffi.txt'
+$depsReqs = Join-Path $work 'curl-cffi-deps.txt'
+& $py -I (Join-Path $repoRoot 'scripts\strip_requirement.py') $lock $depsReqs curl-cffi
+& $py -m pip install --disable-pip-version-check --require-hashes -r $depsReqs
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
+& $py -I (Join-Path $repoRoot 'scripts\build_curl_cffi.py') --arch $Arch --lock $lock --work $work `
+    --licenses-out (Join-Path $Out 'curl_cffi-THIRD_PARTY_LICENSES.txt')
 Write-Host '::endgroup::'
 
 Write-Host "::group::Build yt-dlp $Version ($Channel)"
@@ -83,8 +99,13 @@ Write-Host '::endgroup::'
 Write-Host '::group::What the exe carries (Windows 7 pieces)'
 $listing = & $py -m PyInstaller.utils.cliutils.archive_viewer --list --recursive --brief $built | Out-String
 $pyDll = (& $py -c "import sys; print('python%d%d.dll' % sys.version_info[:2])").Trim()
-foreach ($needed in 'api-ms-win-core-path-l1-1-0.dll', 'ucrtbase.dll', 'vcruntime140.dll', $pyDll) {
+foreach ($needed in 'api-ms-win-core-path-l1-1-0.dll', 'ucrtbase.dll', 'vcruntime140.dll', $pyDll, 'python3.dll',
+        'curl_cffi\_wrapper.pyd', 'libcurl-impersonate.dll') {
     if ($listing -notmatch [regex]::Escape($needed)) { throw "$name does not carry $needed" }
     Write-Host "carries $needed"
 }
+Write-Host '::endgroup::'
+
+Write-Host '::group::Windows 7 import check (every function each file imports, against a bare Windows 7 SP1)'
+& $py -I (Join-Path $repoRoot 'scripts\win7_imports.py') pyinstaller --arch $Arch $built
 Write-Host '::endgroup::'
