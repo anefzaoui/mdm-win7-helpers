@@ -1,0 +1,32 @@
+{
+  "_comment": "Every input the builds use, pinned. Change one here (a PR), and CI rebuilds Python when its part changes.",
+  "cpython": {
+    "repo": "python/cpython",
+    "tag": "v3.14.10",
+    "commit": "b703b2c5e704341d61e367b9b940b77ed11dded0"
+  },
+  "pythonwin7": {
+    "repo": "adang1345/PythonWin7",
+    "commit": "46361d680c55a32833fdd853305d9292e7c8eb1f",
+    "_comment": "Applied in this order, per its Notes.md for Python 3.14.10. Skipped on purpose: build-full-installer-8 (installer only), fix-launcher-2 (py.exe launcher, not shipped), fix-tcltk-2 (Tcl/Tk is not built).",
+    "patches": [
+      { "name": "add-dll-8.patch", "sha256": "ea299bae05bd5a70a3966e92ffe2f01089f7d15f30537a4bbb74dac02e59116e" },
+      { "name": "restore-vista-handling-12.patch", "sha256": "e6f9584a782d8ef164783baae6bfb6a2dc0135d450499fcfbcc13b693b037d30" },
+      { "name": "fix-mimalloc.patch", "sha256": "b55dcfed1f4cb70be1e35b7b35a8bb4f76de2754a30f1d56386179a090056bce" }
+    ]
+  },
+  "api_ms_win_core_path": {
+    "repo": "adang1345/api-ms-win-core-path",
+    "commit": "fc05a4ce6093fd6355755f70911c0dc203d554c7"
+  },
+  "pyinstaller": {
+    "repo": "pyinstaller/pyinstaller",
+    "tag": "v6.22.3",
+    "commit": "ecd7993d65c43b254f4e3f718e36d5b4a70a3ed5"
+  },
+  "quickjs_ng": {
+    "repo": "quickjs-ng/quickjs",
+    "tag": "v0.18.0",
+    "commit": "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
+  }
+}

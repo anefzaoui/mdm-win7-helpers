@@ -1,0 +1,297 @@
+name: Build
+
+# Nightly: look up yt-dlp's latest stable and nightly releases; build the ones this repository
+# has no release for yet (Python and PyInstaller from source, for Windows 7, x64 and x86), smoke
+# them on the runner and publish a release per upstream version.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      channels:
+        description: Upstream channels to check
+        type: choice
+        options:
+          - stable,nightly
+          - stable
+          - nightly
+        default: stable,nightly
+      force:
+        description: Rebuild and replace releases that already exist
+        type: boolean
+        default: false
+      publish:
+        description: Publish releases (off = build and smoke only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: What to build
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      any: ${{ steps.resolve.outputs.any }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNELS: ${{ inputs.channels || 'stable,nightly' }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: python3 scripts/resolve.py --channels "$CHANNELS" $FORCE
+
+  python:
+    name: Python for Windows 7 (${{ matrix.arch }})
+    needs: resolve
+    if: needs.resolve.outputs.any == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read pins
+        id: pins
+        run: |
+          $p = Get-Content pins/build-inputs.json -Raw | ConvertFrom-Json
+          "cpython_repo=$($p.cpython.repo)" >> $env:GITHUB_OUTPUT
+          "cpython_commit=$($p.cpython.commit)" >> $env:GITHUB_OUTPUT
+          "api_repo=$($p.api_ms_win_core_path.repo)" >> $env:GITHUB_OUTPUT
+          "api_commit=$($p.api_ms_win_core_path.commit)" >> $env:GITHUB_OUTPUT
+          # The cache key covers only what goes into Python, plus the scripts that build it.
+          $inputs = @($p.cpython, $p.pythonwin7, $p.api_ms_win_core_path) | ConvertTo-Json -Depth 6 -Compress
+          $inputs += (Get-Content scripts/build-python.ps1, scripts/fetch_patches.py -Raw) -join ''
+          $sha = [System.Security.Cryptography.SHA256]::Create()
+          $key = -join ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($inputs)) | ForEach-Object { $_.ToString('x2') })
+          "key=$key" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: cache
+        with:
+          path: ${{ runner.temp }}\python-win7
+          key: python-win7-${{ matrix.arch }}-${{ steps.pins.outputs.key }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: CRLF checkouts (the patches are CRLF)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: git config --global core.autocrlf true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.cpython_repo }}
+          ref: ${{ steps.pins.outputs.cpython_commit }}
+          path: cpython
+          persist-credentials: false
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.api_repo }}
+          ref: ${{ steps.pins.outputs.api_commit }}
+          path: api-ms-win-core-path
+          persist-credentials: false
+      - name: Fetch and check the PythonWin7 patches
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python scripts/fetch_patches.py pins/build-inputs.json "$env:RUNNER_TEMP\patches"
+      - name: Build Python
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: >-
+          ./scripts/build-python.ps1 -Arch ${{ matrix.arch }} -Source cpython
+          -Patches "$env:RUNNER_TEMP\patches" -ApiMsWinCorePath api-ms-win-core-path
+          -Out "$env:RUNNER_TEMP\python-win7"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: python-win7-${{ matrix.arch }}
+          path: ${{ runner.temp }}\python-win7
+          retention-days: 7
+
+  quickjs:
+    name: QuickJS-NG (${{ matrix.arch }})
+    needs: resolve
+    if: needs.resolve.outputs.any == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read pins
+        id: pins
+        run: |
+          $p = Get-Content pins/build-inputs.json -Raw | ConvertFrom-Json
+          "repo=$($p.quickjs_ng.repo)" >> $env:GITHUB_OUTPUT
+          "commit=$($p.quickjs_ng.commit)" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.repo }}
+          ref: ${{ steps.pins.outputs.commit }}
+          path: quickjs
+          persist-credentials: false
+      - name: Build and smoke qjs
+        run: |
+          $name = if ('${{ matrix.arch }}' -eq 'x64') { 'qjs.exe' } else { 'qjs_x86.exe' }
+          ./scripts/build-quickjs.ps1 -Arch ${{ matrix.arch }} -Source quickjs -Out "$env:RUNNER_TEMP\qjs\$name"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: qjs-${{ matrix.arch }}
+          path: ${{ runner.temp }}\qjs
+          retention-days: 7
+
+  ytdlp:
+    name: yt-dlp ${{ matrix.build.version }} (${{ matrix.arch }})
+    needs: [resolve, python, quickjs]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+        arch: [x64, x86]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CHANNEL: ${{ matrix.build.channel }}
+      VERSION: ${{ matrix.build.version }}
+      ORIGIN: ${{ matrix.build.origin }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read pins
+        id: pins
+        run: |
+          $p = Get-Content pins/build-inputs.json -Raw | ConvertFrom-Json
+          "pyi_repo=$($p.pyinstaller.repo)" >> $env:GITHUB_OUTPUT
+          "pyi_commit=$($p.pyinstaller.commit)" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: python-win7-${{ matrix.arch }}
+          path: ${{ runner.temp }}\python-win7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: qjs-${{ matrix.arch }}
+          path: ${{ runner.temp }}\qjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ steps.pins.outputs.pyi_repo }}
+          ref: ${{ steps.pins.outputs.pyi_commit }}
+          path: pyinstaller
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: yt-dlp/yt-dlp
+          ref: ${{ matrix.build.commit }}
+          path: yt-dlp
+          persist-credentials: false
+      - name: Build yt-dlp
+        run: >-
+          ./scripts/build-ytdlp.ps1 -Arch $env:ARCH -Python "$env:RUNNER_TEMP\python-win7"
+          -PyInstaller pyinstaller -YtDlp yt-dlp -Channel $env:CHANNEL -Origin $env:ORIGIN
+          -Version $env:VERSION -Out "$env:RUNNER_TEMP\out"
+      - name: Smoke on the runner (proves the build, not Windows 7)
+        run: ./scripts/smoke-ytdlp.ps1 -Arch $env:ARCH -Dir "$env:RUNNER_TEMP\out" -Qjs "$env:RUNNER_TEMP\qjs" -Version $env:VERSION
+      - name: YouTube with QuickJS (informational; runners are often refused by YouTube)
+        continue-on-error: true
+        run: ./scripts/smoke-ytdlp.ps1 -Arch $env:ARCH -Dir "$env:RUNNER_TEMP\out" -Qjs "$env:RUNNER_TEMP\qjs" -Version $env:VERSION -YouTube
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ytdlp-${{ matrix.build.channel }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}\out
+          retention-days: 14
+
+  release:
+    name: Release yt-dlp ${{ matrix.build.version }}
+    needs: [resolve, quickjs, ytdlp]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        build: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    env:
+      CHANNEL: ${{ matrix.build.channel }}
+      VERSION: ${{ matrix.build.version }}
+      COMMIT: ${{ matrix.build.commit }}
+      ORIGIN: ${{ matrix.build.origin }}
+      TAG: ${{ matrix.build.tag }}
+      PRERELEASE: ${{ matrix.build.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: ytdlp-${{ matrix.build.channel }}-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: qjs-*
+          path: dist
+          merge-multiple: true
+      - name: Sign with SignPath (TODO)
+        if: false
+        # TODO: once SignPath is set up, submit dist/*.exe for signing here and replace them with
+        # the signed files before the checksums are computed. No keys or secrets in this repo yet.
+        run: exit 1
+      - name: Build inputs, checksums and notes
+        run: |
+          cp LICENSE dist/LICENSE-mdm-win7-helpers.txt
+          cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
+          python3 scripts/release_files.py dist "$RUNNER_TEMP/notes.md"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*.exe
+      - name: Publish
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          flags=(--latest)
+          if [ "$PRERELEASE" = "true" ]; then flags=(--prerelease --latest=false); fi
+          title="yt-dlp $VERSION for Windows 7 (unofficial)"
+          [ "$CHANNEL" = "nightly" ] && title="yt-dlp nightly $VERSION for Windows 7 (unofficial)"
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$title" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+      - name: Keep the last 7 nightlies
+        if: matrix.build.channel == 'nightly'
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("yt-dlp-nightly-"))] | sort_by(.createdAt) | reverse | .[7:] | .[].tagName' |
+          while read -r old; do
+            gh release delete "$old" --yes --cleanup-tag
+          done
