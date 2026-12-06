@@ -1,8 +1,15 @@
-# mdm-win7-helpers
+# yt-dlp for Windows 7 (mdm-win7-helpers)
 
-**Unofficial builds for Mister Download Manager's Windows 7 copy.** yt-dlp and a JavaScript
-runtime (QuickJS-NG) that run on Windows 7 SP1, 64-bit and 32-bit, built from source in GitHub
-Actions every night, following upstream yt-dlp.
+[![Latest release](https://img.shields.io/github/v/release/anefzaoui/mdm-win7-helpers?label=yt-dlp%20for%20Windows%207)](https://github.com/anefzaoui/mdm-win7-helpers/releases/latest)
+[![Nightly](https://img.shields.io/github/v/release/anefzaoui/mdm-win7-helpers?include_prereleases&label=nightly)](https://github.com/anefzaoui/mdm-win7-helpers/releases)
+[![Downloads](https://img.shields.io/github/downloads/anefzaoui/mdm-win7-helpers/total)](https://github.com/anefzaoui/mdm-win7-helpers/releases)
+[![Build](https://github.com/anefzaoui/mdm-win7-helpers/actions/workflows/build.yml/badge.svg)](https://github.com/anefzaoui/mdm-win7-helpers/actions/workflows/build.yml)
+
+**Current yt-dlp that runs on Windows 7 SP1, 64-bit and 32-bit.** Unofficial builds of
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and a JavaScript runtime for YouTube
+([QuickJS-NG](https://github.com/quickjs-ng/quickjs)), built from source in GitHub Actions every
+night, following upstream yt-dlp: stable and nightly, each with SHA-256 checksums and a build
+provenance attestation.
 
 These are **not** made or supported by the yt-dlp project. yt-dlp's official Windows builds need
 Windows 10 or later, because current Python no longer runs on Windows 7; this repository builds
@@ -10,8 +17,19 @@ Python itself with the public Windows 7 patches from
 [adang1345/PythonWin7](https://github.com/adang1345/PythonWin7), and yt-dlp on top of it.
 If you are on Windows 10 or 11, use [yt-dlp's official releases](https://github.com/yt-dlp/yt-dlp/releases).
 
-[Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) downloads these
-for its Windows 7 copy; you can also use them on their own.
+[Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager), a free and
+open-source download manager for Windows, Linux, macOS and Android, downloads these for its
+Windows 7 copy; you can also use them on their own, from the command line.
+
+## Tested on Windows 7
+
+What has been run so far, on Windows 7 SP1 in virtual machines (updated as more is tested):
+
+| | 64-bit | 32-bit |
+|---|---|---|
+| `qjs.exe` (QuickJS-NG) | runs | runs |
+| `yt-dlp.exe --version` | runs, with SP1 + the SHA-2 updates (KB4490628, KB4474419) | fails on a bare SP1 ("procedure not found" loading Python): needs KB2533623; retest pending |
+| A YouTube download (`--js-runtimes quickjs:...`) | works | not tested yet |
 
 ## Downloads
 
