@@ -1,12 +1,14 @@
-# Smoke-test a built yt-dlp on the runner: --version, --help, and that it finds QuickJS-NG.
-# With -YouTube, also solve a YouTube page with QuickJS (no download).
+# Smoke-test a built yt-dlp on the runner: --version, --help, that it finds QuickJS-NG and that
+# browser impersonation (curl_cffi) is available. With -YouTube, also solve a YouTube page with
+# QuickJS; with -Impersonation, extract from a site that requires impersonation (no download).
 # This proves the build works; it does not prove Windows 7 (that needs a Windows 7 machine).
 param(
     [Parameter(Mandatory)] [ValidateSet('x64', 'x86')] [string] $Arch,
     [Parameter(Mandatory)] [string] $Dir,
     [Parameter(Mandatory)] [string] $Qjs,
     [Parameter(Mandatory)] [string] $Version,
-    [switch] $YouTube
+    [switch] $YouTube,
+    [switch] $Impersonation
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -20,6 +22,12 @@ if ($YouTube) {
     # "Me at the zoo": tiny, old, stable. --simulate: no download.
     & $exe --ignore-config --no-js-runtimes --js-runtimes "quickjs:$qjsExe" -v --simulate `
         --print '%(id)s %(format_id)s %(title)s' 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
+    exit 0
+}
+
+if ($Impersonation) {
+    # Bandcamp refuses to work without impersonation (require_impersonation); --simulate: no download.
+    & $exe --ignore-config -v --simulate --print '%(id)s %(title)s' 'https://youtube-dl.bandcamp.com/track/youtube-dl-test-song'
     exit 0
 }
 
@@ -38,6 +46,12 @@ $PSNativeCommandUseErrorActionPreference = $true
 Write-Host $debug
 if ($debug -notmatch 'JS runtimes: .*quickjs-ng') { throw 'yt-dlp did not find QuickJS-NG' }
 if ($debug -notmatch 'mdm-win7') { throw 'the build variant (mdm-win7) is not set' }
+if ($debug -notmatch 'Request Handlers: .*curl_cffi') { throw 'yt-dlp has no curl_cffi request handler' }
+
+$targets = & $exe --ignore-config --list-impersonate-targets 2>&1 | Out-String
+Write-Host $targets
+if ($targets -notmatch '(?m)^Chrome-\S+\s+\S+\s+curl_cffi\s*$') { throw '--list-impersonate-targets shows no Chrome target from curl_cffi' }
+if ($targets -match 'unavailable') { throw '--list-impersonate-targets says impersonation is unavailable' }
 
 $PSNativeCommandUseErrorActionPreference = $false
 # Ask for another version so yt-dlp gets past "up to date" to its updatability check.

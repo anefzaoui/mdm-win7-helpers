@@ -15,10 +15,22 @@ release's `BUILD-INPUTS.json` names the exact commit of each one.
 | `api-ms-win-core-path-l1-1-0.dll` | GNU LGPL 2.1, Copyright 2025 Aohan Dang, derived from Wine (Copyright 1993-2025 the Wine project authors) | https://github.com/adang1345/api-ms-win-core-path |
 | PyInstaller bootloader and run-time code | GPL-2.0-or-later **with the bootloader exception**, which allows distributing it with programs under any licence | https://github.com/pyinstaller/pyinstaller |
 | yt-dlp's Python dependencies (brotli, certifi, charset-normalizer, idna, mutagen, pycryptodomex, requests, urllib3, websockets, yt-dlp-ejs) | their own (MIT, MPL-2.0, BSD, GPL-2.0-or-later, Apache-2.0, Unlicense, ...) | as listed in yt-dlp's `THIRD_PARTY_LICENSES.txt` |
+| curl_cffi (Python bindings to libcurl-impersonate; built in CI from its source release, the SHA-256 yt-dlp's `bundle/requirements/curl-cffi.txt` names) | MIT, Copyright (c) 2026 curl_cffi developers | https://github.com/lexiforest/curl_cffi |
+| libcurl-impersonate 2.3.1 (`libcurl-impersonate.dll`, from curl-impersonate's own Windows release `v2.3.1`, commit `98de20ee6b6ca6f755d59bc502f819079a3c94ac`; SHA-256 of `libcurl-impersonate-v2.3.1.x86_64-win32.tar.gz` `22753b8eaeb2d69fa4272e0b8282106e6d411195e6515399a21767c26750a64c`, of `libcurl-impersonate-v2.3.1.i686-win32.tar.gz` `edb1a43b9fb61c23f361eb953f6e6a512bed4967132e059abdc20f955178a72b`) | curl-impersonate: MIT | https://github.com/lexiforest/curl-impersonate |
+| &nbsp;&nbsp;curl 8.23.0, inside libcurl-impersonate | curl licence (MIT/X derivative), Copyright (c) 1996 - 2026 Daniel Stenberg and many contributors | https://github.com/curl/curl |
+| &nbsp;&nbsp;BoringSSL (commit `156c7b75ae9b8c3b3f847acf264f17594c3859fb`, Chrome 150's), inside libcurl-impersonate | Apache-2.0 (with older parts under the OpenSSL and ISC licences) | https://github.com/google/boringssl |
+| &nbsp;&nbsp;nghttp2 1.63.0, ngtcp2 1.20.0, nghttp3 1.15.0, c-ares 1.34.9, brotli 1.2.1, inside libcurl-impersonate | MIT | https://github.com/nghttp2/nghttp2, https://github.com/ngtcp2/ngtcp2, https://github.com/ngtcp2/nghttp3, https://github.com/c-ares/c-ares, https://github.com/google/brotli |
+| &nbsp;&nbsp;zstd 1.5.7, inside libcurl-impersonate | BSD-3-Clause | https://github.com/facebook/zstd |
+| &nbsp;&nbsp;zlib 1.3.1, inside libcurl-impersonate | zlib licence | https://github.com/madler/zlib |
+| cffi and pycparser (curl_cffi's dependencies, from yt-dlp's hashed lock) | MIT, BSD-3-Clause | https://github.com/python-cffi/cffi, https://github.com/eliben/pycparser |
 | Microsoft Visual C++ runtime (`vcruntime140*.dll`) and Universal C Runtime (`ucrtbase.dll`, `api-ms-win-crt-*.dll`) | Microsoft's redistribution terms (Visual Studio and Windows SDK) | Visual Studio 2022, Windows SDK `Redist\ucrt` |
 
 yt-dlp's own `THIRD_PARTY_LICENSES.txt` is shipped inside each exe and next to it in every
 release (`yt-dlp-THIRD_PARTY_LICENSES.txt`), with the full licence texts.
+curl_cffi's and every libcurl-impersonate component's licence texts (as curl-impersonate's
+release carries them) are next to them in every release, in `curl_cffi-THIRD_PARTY_LICENSES.txt`.
+The versions and hashes of libcurl-impersonate's own inputs are pinned in curl-impersonate's
+`CMakeLists.txt` at the commit above; its libcurl is the one curl_cffi's official wheels carry.
 
 As upstream's README says, the PyInstaller-bundled executable as a whole is subject to the
 licences above, including GPL-licensed parts (mutagen); the complete corresponding source is

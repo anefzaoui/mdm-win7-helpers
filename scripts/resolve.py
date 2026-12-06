@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Decide which upstream yt-dlp versions need a build.
+"""Decide whether yt-dlp's latest stable release needs a build.
 
-Looks up yt-dlp's latest stable release (yt-dlp/yt-dlp) and latest nightly
-(yt-dlp/yt-dlp-nightly-builds), and keeps the ones this repository has no
-release for yet (or all of them with --force). Writes `matrix` (a JSON list)
-and `any` (true/false) to $GITHUB_OUTPUT, and prints them.
+Looks up yt-dlp's latest stable release (yt-dlp/yt-dlp) and keeps it if this
+repository has no release for it yet (or always, with --force). Writes `matrix`
+(a JSON list, empty or with one build) and `any` (true/false) to
+$GITHUB_OUTPUT, and prints them. Stable only: Mister Download Manager installs
+yt-dlp's stable releases, on every system, so no nightlies are built.
 
-    python scripts/resolve.py --channels stable,nightly [--force]
+    python scripts/resolve.py [--force]
 
 Needs `gh` and GH_TOKEN.
 """
@@ -47,49 +48,23 @@ def stable():
         "commit": tag_commit("yt-dlp/yt-dlp", tag),
         "origin": "yt-dlp/yt-dlp",
         "tag": f"yt-dlp-{tag}",
-        "prerelease": False,
-    }
-
-
-def nightly():
-    release = gh_api("repos/yt-dlp/yt-dlp-nightly-builds/releases/latest")
-    tag = release["tag_name"]
-    # The nightly release says which yt-dlp/yt-dlp commit it was made from.
-    match = re.search(r"github\.com/yt-dlp/yt-dlp/commit/([0-9a-f]{40})", release.get("body") or "")
-    if not match:
-        sys.exit(f"nightly {tag}: no 'Generated from' commit in its release notes")
-    commit = match.group(1)
-    # Make sure that commit is really yt-dlp/yt-dlp's.
-    gh_api(f"repos/yt-dlp/yt-dlp/commits/{commit}")
-    return {
-        "channel": "nightly",
-        "version": tag,
-        "commit": commit,
-        "origin": "yt-dlp/yt-dlp-nightly-builds",
-        "tag": f"yt-dlp-nightly-{tag}",
-        "prerelease": True,
     }
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--channels", default="stable,nightly")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "anefzaoui/mdm-win7-helpers"))
     args = parser.parse_args()
 
-    lookups = {"stable": stable, "nightly": nightly}
     builds = []
-    for channel in [c.strip() for c in args.channels.split(",") if c.strip()]:
-        if channel not in lookups:
-            sys.exit(f"unknown channel {channel!r}")
-        build = lookups[channel]()
-        if not VERSION_RE.match(build["version"]) or not SHA_RE.match(build["commit"]):
-            sys.exit(f"unexpected upstream data: {build}")
-        if release_exists(args.repo, build["tag"]) and not args.force:
-            print(f"{channel} {build['version']}: already released here, skipping")
-            continue
-        print(f"{channel} {build['version']} ({build['commit']}): to build")
+    build = stable()
+    if not VERSION_RE.match(build["version"]) or not SHA_RE.match(build["commit"]):
+        sys.exit(f"unexpected upstream data: {build}")
+    if release_exists(args.repo, build["tag"]) and not args.force:
+        print(f"stable {build['version']}: already released here, skipping")
+    else:
+        print(f"stable {build['version']} ({build['commit']}): to build")
         builds.append(build)
 
     matrix = json.dumps(builds)
