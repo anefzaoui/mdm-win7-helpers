@@ -49,3 +49,5 @@ $PSNativeCommandUseErrorActionPreference = $true
 Write-Host $update
 if ($update -notmatch 'mdm-win7-helpers') { throw '--update-to does not refuse with a pointer to this repository (it must not replace itself with an official build)' }
 Write-Host 'smoke OK'
+# The probes above end with expected non-zero exit codes; the runner would report the last one.
+exit 0
