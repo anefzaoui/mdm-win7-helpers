@@ -106,8 +106,15 @@ by commit SHA and kept current by Dependabot.
 
 ## Status
 
-- Builds from source: CPython, PyInstaller's bootloader, `api-ms-win-core-path`, QuickJS-NG.
-- Tested on Windows 7: **not yet** (the CI smoke runs on Windows Server 2022).
+- CI: green. First releases on 2026-12-06: yt-dlp 2026.12.06 (stable) and nightly 2026.12.06.003813,
+  64-bit and 32-bit.
+- Built from source in CI: CPython 3.14.10 with the PythonWin7 patches, `api-ms-win-core-path`,
+  PyInstaller 6.22.3's bootloader, QuickJS-NG 0.18.0. No fallback to prebuilt Python installers.
+- Smoke on Windows Server 2022: `--version`, `--help`, QuickJS-NG found (`JS runtimes:
+  quickjs-ng-0.18.0`), self-update refused with a pointer here. YouTube with QuickJS on the runner
+  stops at YouTube's "confirm you're not a bot" check (usual for GitHub's runners), after QuickJS
+  is picked as the challenge solver.
+- Tested on Windows 7: **not yet**.
 - Signing: TODO (SignPath).
 - Not in these builds: `curl_cffi` (browser impersonation; its prebuilt libcurl is not known to
   run on Windows 7), Deno/Node (do not run on Windows 7).
