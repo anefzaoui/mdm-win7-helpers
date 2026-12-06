@@ -28,8 +28,10 @@ Microsoft:
 - [KB3063858 for 64-bit Windows 7 SP1](https://download.microsoft.com/download/0/8/E/08E0386B-F6AF-4651-8D1B-C0A95D2731F0/Windows6.1-KB3063858-x64.msu)
 - [KB3063858 for 32-bit Windows 7 SP1](https://download.microsoft.com/download/C/9/6/C96CD606-3E05-4E1C-B201-51211AE80B1E/Windows6.1-KB3063858-x86.msu)
 
-(`yt-dlp_x86.exe` on a 64-bit Windows 7 needs the 64-bit update.) Install it, restart Windows,
-and that's all: the C runtimes (the Universal C Runtime, which KB2999226 would install, and the
+(`yt-dlp_x86.exe` on a 64-bit Windows 7 needs the 64-bit update.) A Windows 7 that has the
+2019 SHA-2 update **KB4474419** (or a later monthly rollup) already has what KB3063858 adds: its
+newer kernel32.dll carries the same functions, and the exes check for the function, not for the
+update's name. Install it, restart Windows, and that's all: the C runtimes (the Universal C Runtime, which KB2999226 would install, and the
 Visual C++ runtime) are inside the exes, so neither KB2999226 nor a Visual C++ redistributable is
 needed.
 
@@ -58,9 +60,16 @@ On Windows 7 SP1 in virtual machines (64-bit en-US and 32-bit fr-FR):
 
 | | 64-bit | 32-bit |
 |---|---|---|
-| `qjs.exe` (QuickJS-NG) | runs | runs on a bare SP1 |
-| yt-dlp 2026.12.06, first build | runs (SP1 + SHA-2 updates + VC++ runtime) | bare SP1: "procedure not found" loading Python; **SP1 + KB3063858 only: runs** |
-| A YouTube download (`--js-runtimes quickjs:...`) | works | works (SP1 + KB3063858 only) |
+| Bare SP1 (no update at all) | yt-dlp: the KB3063858 message, x64 link, exit 3; qjs runs | yt-dlp: the KB3063858 message, x86 link, exit 3; qjs runs |
+| `yt-dlp_x86.exe` on 64-bit Windows 7, bare SP1 | | the message with the **x64** link |
+| SP1 + **KB3063858 only** (no KB2999226, no VC++ runtime) | | runs: `--version`, Chrome/Firefox/Safari targets, Bandcamp and YouTube downloads |
+| SP1 + KB4474419, KB4490628, KB2999226 | runs: `--version`, impersonation targets, Bandcamp and YouTube downloads; `yt-dlp_x86.exe` too | |
+| Bandcamp (requires impersonation) | downloads | downloads |
+| YouTube (`--js-runtimes quickjs:...`) | downloads | downloads |
+| Vimeo `vimeo.com/76979871` | "only works when logged-in", as with official yt-dlp | the same |
+
+The first build (2026.12.06, before curl_cffi and the message) needed the same: on the bare
+32-bit SP1 it failed with "procedure not found", and with only KB3063858 added it ran.
 
 ## Downloads
 
@@ -132,11 +141,13 @@ release (the SHA-256 yt-dlp's own lock names) against curl-impersonate's own Win
 
 ## Limits
 
-- **Vimeo page links that need a login:** `https://vimeo.com/76979871` stops with "The web client
-  only works when logged-in" with **official** yt-dlp 2026.12.06 and curl_cffi 0.17.0 too
-  (tested on Ubuntu 24.04, 2026-12-06): that is Vimeo and yt-dlp, not these builds. The same
-  video's player link, `https://player.vimeo.com/video/76979871`, works without logging in. For
-  the others, pass cookies or an account, as yt-dlp's message says.
+- **Vimeo, logged out:** `https://vimeo.com/76979871` stops with "The web client only works
+  when logged-in" with **official** yt-dlp 2026.12.06 and curl_cffi 0.17.0 too (tested on Ubuntu
+  24.04, 2026-12-06), and the same video's player link (`https://player.vimeo.com/video/76979871`)
+  lists its formats but every one is DRM-protected, there and here alike. Other Vimeo videos
+  tried the same day with official yt-dlp asked for a login, a password, the embedding page, or
+  got a 403 with Chrome impersonation. That is Vimeo and yt-dlp today, not these builds: pass
+  cookies or an account, as yt-dlp's message says.
 - No Deno or Node.js (they do not run on Windows 7): YouTube goes through QuickJS-NG.
 - `yt-dlp -U` can't update these exes (it would fetch an official build that doesn't start on
   Windows 7); it says where updates come from. Mister Download Manager updates them.
