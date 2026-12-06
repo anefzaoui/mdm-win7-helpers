@@ -40,8 +40,12 @@ if ($debug -notmatch 'JS runtimes: .*quickjs-ng') { throw 'yt-dlp did not find Q
 if ($debug -notmatch 'mdm-win7') { throw 'the build variant (mdm-win7) is not set' }
 
 $PSNativeCommandUseErrorActionPreference = $false
-$update = & $exe --ignore-config -U 2>&1 | Out-String
+# Ask for another version so yt-dlp gets past "up to date" to its updatability check.
+# On a copy, so a failure here can never replace the exe that gets released.
+$probe = Join-Path ([System.IO.Path]::GetTempPath()) "update-probe$suffix.exe"
+Copy-Item $exe $probe -Force
+$update = & $probe --ignore-config --update-to 'yt-dlp/yt-dlp@2025.09.05' 2>&1 | Out-String
 $PSNativeCommandUseErrorActionPreference = $true
 Write-Host $update
-if ($update -notmatch 'mdm-win7-helpers') { throw '-U does not point to this repository (it must not self-update to an official build)' }
+if ($update -notmatch 'mdm-win7-helpers') { throw '--update-to does not refuse with a pointer to this repository (it must not replace itself with an official build)' }
 Write-Host 'smoke OK'
